@@ -42,7 +42,7 @@ go run ./cmd/si fetch ossf/scorecard mindersec/minder \
   https://github.com/openbao/openbao/blob/main/.github/security-insights.yml
 ```
 
-Targets may be `owner/repo` (discover the path), `owner/repo/<path>`, a `github.com/.../blob/...` URL, or a `raw.githubusercontent.com` URL. URLs are read from the default branch; the ref in the URL is ignored and must be a single path segment.
+Targets may be `owner/repo` (discover the path), `owner/repo/<path>`, a `github.com/.../blob/...` URL, or a `raw.githubusercontent.com` URL. URLs are read from the default branch; the ref in the URL is ignored and must be a single path segment, `refs/heads/<branch>` or `refs/tags/<tag>`.
 
 Each result looks like:
 

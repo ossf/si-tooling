@@ -31,8 +31,9 @@ type result struct {
 }
 
 // urlForms are the URL shapes parseTarget accepts. After owner and repo, a
-// marker segment (if any) and a single ref segment precede the file path. The
-// ref is ignored; the default branch is read.
+// marker segment (if any) and the ref precede the file path. The ref is either
+// a single segment or refs/heads/<branch> or refs/tags/<tag>. The ref is
+// ignored; the default branch is read.
 var urlForms = []struct{ prefix, marker, shape string }{
 	{"https://github.com/", "blob", "https://github.com/owner/repo/blob/<ref>/<path>"},
 	{"https://raw.githubusercontent.com/", "", "https://raw.githubusercontent.com/owner/repo/<ref>/<path>"},
@@ -67,6 +68,11 @@ func parseURLTarget(target string) ([]string, error) {
 		skip := 1 // the ref
 		if f.marker != "" {
 			skip = 2 // the marker and the ref
+		}
+		// A fully qualified ref (refs/heads/<branch> or refs/tags/<tag>)
+		// spans three segments instead of one.
+		if i := 1 + skip; len(parts) > i+2 && parts[i] == "refs" && (parts[i+1] == "heads" || parts[i+1] == "tags") {
+			skip += 2
 		}
 		if len(parts) < 3+skip || (f.marker != "" && parts[2] != f.marker) {
 			return nil, fmt.Errorf("expected %s, got %s", f.shape, target)
