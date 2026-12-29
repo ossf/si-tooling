@@ -1,5 +1,35 @@
 # Changelog
 
+## v2.4.0
+
+This release adds support for Security Insights v2.3.0. Files written for v2.0.0 through v2.2.0 still load.
+
+The version numbers of si-tooling and the specification no longer match; see the [compatibility table](v2/README.md#schema-version-support).
+
+### Features
+
+- `Project.Steward` carries the new steward fields: `Identifier`, `Declaration`, `CybersecurityPolicy`, `CSIRT` and `MarketSurveillanceAuthority`
+- `ProjectDocumentation.AIContributionPolicy` for `project.documentation.ai-contribution-policy`
+- `VulnerabilityReporting.Advisories` and `ReleaseDetails.Lifecycle`, both lists of the new `DocumentReference` type
+- Release attestations and release scan results accept `purl`
+- New types: `Steward`, `ReleaseAttestation`, `DocumentReference`, `PackageURL`, `EntityIdentifier`
+
+### Breaking changes
+
+These break at compile time only. Code that reads the existing fields (`Uri`, `Comment`, `Name`, `Location`, `PredicateURI`) needs no change.
+
+- `Project.Steward` is `*Steward`, formerly `*Link`
+- `ReleaseDetails.Attestations` is `[]ReleaseAttestation`, formerly `[]Attestation`
+- `SecurityToolResults.Release` is `*ReleaseAttestation`, formerly `*Attestation`
+- `VulnerabilityReporting.SecurityPolicy` is removed. Read `Policy` instead; `si.Load` still fills it from the old `security-policy` key
+- Optional fields are tagged `omitzero`, formerly `omitempty`. Marshalling them with `encoding/json` needs Go 1.24, and with `github.com/goccy/go-yaml` needs v1.19.2. Older versions write `null` for every unset field
+- The module requires Go 1.24
+
+### Quality
+
+- `v2/si/generated_types.go` is the unedited output of `cue exp gengotypes`. `make gen-types` rebuilds it from the published schema and CI fails when the two differ
+- Handling of the old `security-policy` key moved out of the generated file into `v2/si/legacy.go`
+
 ## v2.3.0
 
 This release expands on the Security Insights v2.2.0 specification by adding a new micro-CLI for non-library use cases. It also contains discovery and fetching improvements to the library.

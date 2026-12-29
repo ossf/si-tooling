@@ -79,7 +79,15 @@ Progress is written to stderr.
 
 ## Schema version support
 
-The module supports Security Insights schema version 2.x, including v2.2.0:
+| si-tooling | Security Insights |
+|---|---|
+| v2.4.0 | v2.0.0 to v2.3.0 |
+| v2.2.0, v2.3.0 | v2.0.0 to v2.2.0 |
 
-> [!WARNING]
-> Security Insights **v2.2.0** `vulnerability-reporting.policy` replaces the former `security-policy` field under vulnerability reporting. This backwards compatibility violation was tolerated by the Security Insights maintainers due to the lack of evidence that the former field had been adopted by end users. Issues may arise if users of SI Tooling fail to update to the latest version _and_ the users of Security Insights specification begin to use the new field.
+`si.Load` rejects fields it does not know, so a file that uses a field from a newer Security Insights release fails to load until si-tooling is updated.
+
+`si.Load` checks that a file parses into the Go types. It does not enforce the schema's other rules, such as which fields are required or when `project` and `repository` must be present. Validate against the [CUE schema](https://github.com/ossf/security-insights/blob/main/spec/schema.cue) for that.
+
+Files that use `security-policy`, the name `vulnerability-reporting.policy` had before Security Insights v2.2.0, still load. The value is returned in `Policy`.
+
+The Go types in `si/generated_types.go` are generated from the schema and never edited by hand. `make gen-types` rebuilds them.
