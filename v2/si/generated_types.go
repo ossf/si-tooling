@@ -2,11 +2,38 @@
 
 package si
 
-// URL is a TLS URL
-type URL string
+// SecurityInsights defines a schema that projects can use to report information about their security in a machine-processable way. The data tracked within this specification is intended to fill the gaps between simplified solutions such as SECURITY.md and comprehensive automated solutions such as SBOMs. In that gap lay elements that must be self-reported by projects to allow end-users to make informed security decisions.
+type SecurityInsights struct {
+	// header captures high level metadata about the schema.
+	Header Header `json:"header"`
 
-// Email is a valid email address
-type Email string
+	// project describes the overall project. It is nil for a child file until the parent named in `header.project-si-source` has been loaded.
+	Project *Project `json:"project,omitzero"`
+
+	// repository describes the repository this file is published in. It may be nil for a parent file.
+	Repository *Repository `json:"repository,omitzero"`
+}
+
+// The Header object captures high-level metadata about the schema.
+type Header struct {
+	// The date when the document or data was last reviewed.
+	LastReviewed Date `json:"last-reviewed"`
+
+	// The date when the document or data was last updated.
+	LastUpdated Date `json:"last-updated"`
+
+	// The version of the Security Insights schema being used.
+	SchemaVersion SchemaVersion `json:"schema-version"`
+
+	// The canonical URL where this file is published (e.g., a raw file URL in a version control system). It lets readers find the latest version of the file when they hold an outdated copy, such as one from a past release artifact. This is not the project URL — list project URLs in `project.repositories` instead.
+	URL URL `json:"url"`
+
+	// Additional information about the schema.
+	Comment *string `json:"comment,omitzero"`
+
+	// The URL of a parent Security Insights file whose project information this file inherits. Use this when many repositories share one project's data. The URL must be publicly readable and return raw YAML (content-type "text/plain" or "application/yaml"), not an HTML page.
+	ProjectSISource *URL `json:"project-si-source,omitzero"`
+}
 
 // Date is a date in the format YYYY-MM-DD
 type Date string
@@ -14,19 +41,46 @@ type Date string
 // SchemaVersion is a version string in the format X.Y.Z
 type SchemaVersion string
 
+// URL is a web URL beginning with http:// or https://
+type URL string
+
+// Email is a valid email address
+type Email string
+
+// PackageURL is a Package URL (PURL, ECMA-427) without a version, such as pkg:npm/foobar
+type PackageURL string
+
+// EntityIdentifier is an identifier for a legal entity, written as scheme:value, such as LEI:XXXXXXXXXXXXXXXXXXXX
+type EntityIdentifier string
+
+// DocumentReference points to a machine-readable document published outside this file, such as a release lifecycle document or a security advisory feed, and names its format. The linked document is authoritative; where it disagrees with this entry, the document prevails.
+type DocumentReference struct {
+	// A URI identifying the document format, such as the versioned schema URI of the format. Example: `https://tc54.org/schemas/cle/cle-1.0.0.schema.json`
+	PredicateURI string `json:"predicate-uri"`
+
+	// A web location where the document can be found.
+	Location URL `json:"location"`
+
+	// The Package URL (PURL, ECMA-427) of the component the document covers, without a version. Recommended when the document covers a single component and more than one component is released; omit it when the document identifies its components itself. To comply with purl, write any `@` in a name as `%40`, as in `pkg:npm/%40scope/name`.
+	PURL *PackageURL `json:"purl,omitzero"`
+
+	// Additional context about the document.
+	Comment *string `json:"comment,omitzero"`
+}
+
 // Assessment represents the results of a security assessment, including comments, evidence, and date.
 type Assessment struct {
 	// Notes or commentary about the findings or purpose of the assessment.
 	Comment string `json:"comment"`
 
 	// The name or identifier of the assessment artifact.
-	Name *string `json:"name,omitempty"`
+	Name *string `json:"name,omitzero"`
 
 	// The URL where the assessment report or artifact is located.
-	Evidence *URL `json:"evidence,omitempty"`
+	Evidence *URL `json:"evidence,omitzero"`
 
 	// The date the assessment was published.
-	Date Date `json:"date,omitempty"`
+	Date Date `json:"date,omitzero"`
 }
 
 // Attestation describes an [in-toto attestation](https://github.com/in-toto/attestation/blob/main/spec/README.md#in-toto-attestation-framework-spec), including its name, location, predicate URI, and any additional comments.
@@ -37,11 +91,29 @@ type Attestation struct {
 	// A web location where the attestation can be found.
 	Location URL `json:"location"`
 
-	// A URI to a resource describing the attestation’s predicate or specification.
+	// A URI identifying the attestation’s predicate type. Example: `https://slsa.dev/provenance/v1`
 	PredicateURI string `json:"predicate-uri"`
 
 	// Additional context or instructions for using the attestation.
-	Comment *string `json:"comment,omitempty"`
+	Comment *string `json:"comment,omitzero"`
+}
+
+// ReleaseAttestation is an `Attestation` produced for each release. It has the same fields, plus `purl`, and its `location` may include the placeholder `{version}`, as described on `ReleaseDetails`.
+type ReleaseAttestation struct {
+	// The name or identifier of the attestation.
+	Name string `json:"name"`
+
+	// A web location where the attestation can be found. It may include the placeholder `{version}`, as described on `ReleaseDetails`.
+	Location URL `json:"location"`
+
+	// A URI identifying the attestation’s predicate type. Example: `https://slsa.dev/provenance/v1`
+	PredicateURI string `json:"predicate-uri"`
+
+	// The Package URL (PURL, ECMA-427) of the component the attestation covers, without a version. A consumer needs it to fill in `{version}` in `location`: it says which component's release version to use, in the form described on `ReleaseDetails`. The attestation names its artifacts in its `subject`, but a consumer cannot read that until it has fetched the attestation. Recommended when more than one component is released. To comply with purl, write any `@` in a name as `%40`, as in `pkg:npm/%40scope/name`.
+	PURL *PackageURL `json:"purl,omitzero"`
+
+	// Additional context or instructions for using the attestation.
+	Comment *string `json:"comment,omitzero"`
 }
 
 // Contact represents a person or entity responsible for the project, including their name, affiliation, and contact details.
@@ -49,33 +121,59 @@ type Contact struct {
 	// The contact person's name.
 	Name string `json:"name"`
 
-	// Indicates whether this admin is the first point of contact for inquiries. Only one entry should be marked as primary.
+	// Indicates whether this is the first point of contact for inquiries. Only one entry should be marked as primary.
 	Primary bool `json:"primary"`
 
 	// The entity with which the contact is affiliated, such as a school or employer.
-	Affiliation *string `json:"affiliation,omitempty"`
+	Affiliation *string `json:"affiliation,omitzero"`
 
 	// A preferred email address to reach the contact.
-	Email *Email `json:"email,omitempty"`
+	Email *Email `json:"email,omitzero"`
 
 	// A social media handle or profile for the contact.
-	Social *string `json:"social,omitempty"`
+	Social *string `json:"social,omitzero"`
 }
 
+// License identifies a license by its SPDX expression and a link to its text.
 type License struct {
 	// A web address where the license can be found.
 	Url URL `json:"url"`
 
-	// The SPDX license expression for the license.
+	// The license in [SPDX expression](https://spdx.org/licenses/) format. Example: `Apache-2.0`
 	Expression string `json:"expression"`
 }
 
+// Link is a URI paired with a comment explaining what it points to.
 type Link struct {
 	// A link to a resource, not restricted to http/s.
 	Uri string `json:"uri"`
 
 	// Instructions or information about the link.
 	Comment string `json:"comment"`
+}
+
+// Steward describes an organization that provides sustained support for the development of this project. While useful for any context, this fits the definition provided by the Cyber Resilience Act, Article 3(14). Naming a steward here records which steward the project works with; it does not by itself assign responsibility to the named entity. The fields are provided by the author of this file for convenience and are not authoritative.
+type Steward struct {
+	// A link to the steward, such as its website.
+	Uri string `json:"uri"`
+
+	// Information about the relationship between this project and its steward.
+	Comment string `json:"comment"`
+
+	// A stable identifier for the steward's legal entity, written as `scheme:value`. Preferred: a Legal Entity Identifier (ISO 17442), written as `LEI:` followed by the 20-character code. Alternatives: an EU VAT number or a national business register ID.
+	Identifier *EntityIdentifier `json:"identifier,omitzero"`
+
+	// URL of the steward's own published statement of the support it provides to this project, such as hosting infrastructure or contributing to development. The statement is the steward's to make; this field links to it.
+	Declaration *URL `json:"declaration,omitzero"`
+
+	// URL of the steward's cybersecurity policy under Cyber Resilience Act Article 24(1). This is separate from `project.vulnerability-reporting.policy`, which says how to report a vulnerability to the project. Several projects may link to the same policy.
+	CybersecurityPolicy *URL `json:"cybersecurity-policy,omitzero"`
+
+	// The Computer Security Incident Response Team (CSIRT) designated as coordinator that the steward reports to under Cyber Resilience Act Article 24(3). Link to the CSIRT's own page. Provided by the author of this file for convenience; not authoritative. Leave it out if the CSIRT is not known.
+	CSIRT *Link `json:"csirt,omitzero"`
+
+	// The market surveillance authority the steward cooperates with under Cyber Resilience Act Article 24(2). Link to the authority's own page. Provided by the author of this file for convenience; not authoritative. Leave it out if the authority is not known.
+	MarketSurveillanceAuthority *Link `json:"market-surveillance-authority,omitzero"`
 }
 
 // The ProjectRepository object describes a repository that is part of a project, including its name, comment, and URL.
@@ -90,112 +188,22 @@ type ProjectRepository struct {
 	Url URL `json:"url"`
 }
 
-// SecurityInsights defines a schema that projects can use to report information about their security in a machine-processable way. The data tracked within this specification is intended to fill the gaps between simplified solutions such as SECURITY.md and comprehensive automated solutions such as SBOMs. In that gap lay elements that must be self-reported by projects to allow end-users to make informed security decisions.
-type SecurityInsights struct {
-	// header captures high level metadata about the schema.
-	Header Header `json:"header"`
-
-	// project describes the overall project, including basic info, documentation links, repositories, vulnerability reporting, and security details. This field is not required if `header.project-si-source` is supplied.
-	Project *Project `json:"project,omitempty"`
-
-	// repository describes repository-related configurations, including status, policies, team members, documentation, license, releases, and security posture. This field is not required if `header.project-si-source` is supplied. This field is required if the file is intended for use as a parent security insights file with project information to be inherited by multiple repositories via their respective `header.project-si-source`.
-	Repository *Repository `json:"repository,omitempty"`
-}
-
-// The Header object captures high-level metadata about the schema.
-type Header struct {
-	// The date when the document or data was last reviewed.
-	LastReviewed Date `json:"last-reviewed"`
-
-	// The date when the document or data was last updated.
-	LastUpdated Date `json:"last-updated"`
-
-	// The version of the Security Insights schema being used.
-	SchemaVersion SchemaVersion `json:"schema-version"`
-
-	// The primary reference URL for this schema’s origin or repository.
-	URL URL `json:"url"`
-
-	// Additional information about the schema.
-	Comment *string `json:"comment,omitempty"`
-
-	// A URL to the security insights file that contains project information for this file to inherit. The URL provided here should respond to an unauthenticated GET request and return a valid security insights file using a content-type of "text/plain" or "application/yaml". This is useful for projects that are part of a larger organization or ecosystem, where much of the security insights data is shared across multiple projects.
-	ProjectSISource *URL `json:"project-si-source,omitempty"`
-}
-
-// ProjectDocumentation contains links to various documents related to the project, including detailed guides, code of conduct, quickstart guides, release processes, support policies, and signature verification.
-type ProjectDocumentation struct {
-	// URL to design documentation for this project.
-	Design *URL `json:"design,omitempty"`
-
-	// URL to more extensive or advanced documentation.
-	DetailedGuide *URL `json:"detailed-guide,omitempty"`
-
-	// URL to the document outlining contributor and user conduct guidelines.
-	CodeOfConduct *URL `json:"code-of-conduct,omitempty"`
-
-	// URL to a concise guide to basic functionality for new users.
-	QuickstartGuide *URL `json:"quickstart-guide,omitempty"`
-
-	// URL describing how releases are planned, prepared, and published.
-	ReleaseProcess *URL `json:"release-process,omitempty"`
-
-	// URL to documentation describing how releases are supported. See [Recommendations for publishing End-of-life dates and support timelines](https://endoflife.date/recommendations) for best practices.
-	SupportPolicy *URL `json:"support-policy,omitempty"`
-
-	// URL to documentation explaining how to verify digital signatures on assets.
-	SignatureVerification *URL `json:"signature-verification,omitempty"`
-}
-
-// VulnerabilityReporting describes how security vulnerabilities can be reported and how they are handled by the project.
-type VulnerabilityReporting struct {
-	// Indicates whether this project currently accepts vulnerability reports.
-	ReportsAccepted bool `json:"reports-accepted"`
-
-	// Specifies whether a bug bounty program is offered.
-	BugBountyAvailable bool `json:"bug-bounty-available"`
-
-	// Path to a page providing details about any bug bounty program.
-	BugBountyProgram *URL `json:"bug-bounty-program,omitempty"`
-
-	// Point of contact for reporting vulnerabilities. This may be a single person or a mailgroup.
-	Contact *Contact `json:"contact,omitempty"`
-
-	// Additional comments or instructions about vulnerability reporting.
-	Comment *string `json:"comment,omitempty"`
-
-	// Path to a page containing rules for security-related disclosures.
-	Policy *URL `json:"policy,omitempty"`
-
-	// Deprecated: use Policy instead. Kept for unmarshaling YAML that still uses security-policy (pre-v2.2).
-	SecurityPolicy *URL `json:"security-policy,omitempty"`
-
-	// The PGP public key for secure communication.
-	PGPKey *URL `json:"pgp-key,omitempty"`
-
-	// A list of issues or components that are covered by the vulnerability reporting process.
-	InScope []string `json:"in-scope,omitempty"`
-
-	// A list of issues or components not covered by the vulnerability reporting process.
-	OutOfScope []string `json:"out-of-scope,omitempty"`
-}
-
 // Project describes the overall project, including basic info, documentation links, repositories, vulnerability reporting, and security details.
 type Project struct {
 	// The name of the project.
 	Name string `json:"name"`
 
 	// A path to the project’s landing page. This may be a project website, a version control system repository, or a project/organization page in the VCS.
-	HomePage *URL `json:"homepage,omitempty"`
+	HomePage *URL `json:"homepage,omitzero"`
 
 	// A URL pointing to a roadmap or schedule for planned features and releases.
-	Roadmap *URL `json:"roadmap,omitempty"`
+	Roadmap *URL `json:"roadmap,omitzero"`
 
 	// A URL to information about sponsorships, donations, or other funding topics.
-	Funding *URL `json:"funding,omitempty"`
+	Funding *URL `json:"funding,omitzero"`
 
-	// This field is to communicate the relationship between the project and "a legal person, other than a manufacturer, that has the purpose or objective of systematically providing support on a sustained basis for the development of specific products with digital elements, qualifying as free and open-source software and intended for commercial activities, and that ensures the viability of those products" This definition is drawn from the [European Union Cyber Resilience Act, Article 3](https://eur-lex.europa.eu/eli/reg/2024/2847/oj/eng#art_3).
-	Steward *Link `json:"steward,omitempty"`
+	// An organization that provides sustained support for the development of this project as free and open-source software — a "steward" as defined by the [European Union Cyber Resilience Act, Article 3](https://eur-lex.europa.eu/eli/reg/2024/2847/oj/eng#art_3).
+	Steward *Steward `json:"steward,omitzero"`
 
 	// A list of 1 or more individuals who have administrative access to the project's resources.
 	Administrators []Contact `json:"administrators"`
@@ -207,113 +215,45 @@ type Project struct {
 	VulnerabilityReporting VulnerabilityReporting `json:"vulnerability-reporting"`
 
 	// the project's documentation resources
-	Documentation *ProjectDocumentation `json:"documentation,omitempty"`
+	Documentation *ProjectDocumentation `json:"documentation,omitzero"`
 }
 
-// SecurityToolIntegration describes how a security tool is integrated into the repository, including whether it is used in scheduled processes, continuous integration, or during the release process.
-type SecurityToolIntegration struct {
-	// Indicates whether the tool is used in a scheduled process or supports an on-demand.
-	Adhoc bool `json:"adhoc"`
+// VulnerabilityReporting describes how security vulnerabilities can be reported and how they are handled by the project.
+type VulnerabilityReporting struct {
+	// Indicates whether this project currently accepts vulnerability reports.
+	ReportsAccepted bool `json:"reports-accepted"`
 
-	// Indicates whether the tool is used in the continuous integration process.
-	Ci bool `json:"ci"`
+	// Specifies whether a bug bounty program is offered.
+	BugBountyAvailable bool `json:"bug-bounty-available"`
 
-	// Indicates whether the tool is run before or during the release process.
-	Release bool `json:"release"`
-}
+	// Path to a page providing details about any bug bounty program.
+	BugBountyProgram *URL `json:"bug-bounty-program,omitzero"`
 
-// SecurityToolResults describes the results of security scans, including those run on-demand, in continuous integration, and during the release process.
-type SecurityToolResults struct {
-	// Results of scheduled or on-demand security scans.
-	Adhoc *Attestation `json:"adhoc,omitempty"`
+	// Point of contact for reporting vulnerabilities. This may be a single person or a mailgroup.
+	Contact *Contact `json:"contact,omitzero"`
 
-	// Results of security scans run in the continuous integration process.
-	CI *Attestation `json:"ci,omitempty"`
+	// Additional comments or instructions about vulnerability reporting.
+	Comment *string `json:"comment,omitzero"`
 
-	// Results of security scans run in the build and release process.
-	Release *Attestation `json:"release,omitempty"`
-}
+	// Path to a page containing rules for security-related disclosures.
+	Policy *URL `json:"policy,omitzero"`
 
-// SecurityTool describes a security-related tool used in the repository, including its name, type, version, rulesets, integration details, and results.
-type SecurityTool struct {
-	// The name of the tool.
-	Name string `json:"name"`
+	// The PGP public key for secure communication.
+	PGPKey *URL `json:"pgp-key,omitzero"`
 
-	// The general category or type of the tool.
-	Type string `json:"type"`
+	// A list of issues or components that are covered by the vulnerability reporting process.
+	InScope []string `json:"in-scope,omitzero"`
 
-	// The version of the tool that is used.
-	Version *string `json:"version,omitempty"`
+	// A list of issues or components not covered by the vulnerability reporting process.
+	OutOfScope []string `json:"out-of-scope,omitzero"`
 
-	// Additional notes about the tool’s usage or configuration.
-	Comment *string `json:"comment,omitempty"`
-
-	// The set of rules or configurations applied by the tool. If customization is not enabled, the only value here should be "default".
-	Rulesets []string `json:"rulesets"`
-
-	// An object describing how the tool is integrated with the project.
-	Integration SecurityToolIntegration `json:"integration"`
-
-	Results SecurityToolResults `json:"results"`
-}
-
-// SecurityPosture describes the security posture of the repository, including assessments, champions, and tools.
-type SecurityPosture struct {
-	// An object describing security assessments for the repository.
-	Assessments struct {
-		// Results of the contributor team's assessment of software produced by this repository.
-		Self Assessment `json:"self"`
-
-		// Results of third-party assessments of software produced by this repository.
-		ThirdPartyAssessment []Assessment `json:"third-party,omitempty"`
-	} `json:"assessments"`
-
-	// A list of core team members who advocate for continuous improvement of security practices. These individuals may take responsibility for security reviews, training, interfacing with stakeholders on security topics, or other similar activities.
-	Champions []Contact `json:"champions,omitempty"`
-
-	// A list of objects describing security-related tools used in the repository.
-	Tools []SecurityTool `json:"tools,omitempty"`
-}
-
-// RepositoryDocumentation contains links to various documents related to the repository, including contributing guides, dependency management policies, governance documents, and review policies.
-type RepositoryDocumentation struct {
-	// URL to a document outlining the process for contributing to the repository.
-	ContributingGuide *URL `json:"contributing-guide,omitempty"`
-
-	// URL to a document outlining the process for managing dependencies in the repository.
-	DependencyManagementPolicy *URL `json:"dependency-management-policy,omitempty"`
-
-	// URL to any governance documents regarding roles, responsibilities, processes, and decision-making.
-	Governance *URL `json:"governance,omitempty"`
-
-	// URL to a document outlining the process for reviewing changes to the repository.
-	ReviewPolicy *URL `json:"review-policy,omitempty"`
-
-	// URL with information about the repository's security, including the policy for reporting security vulnerabilities.
-	SecurityPolicy *URL `json:"security-policy,omitempty"`
-}
-
-// ReleaseDetails describes the release process for the repository, including automated pipelines, distribution points, changelogs, licenses, and attestations.
-type ReleaseDetails struct {
-	// Indicates if the repository uses an automated release pipeline.
-	AutomatedPipeline bool `json:"automated-pipeline"`
-
-	// A list of 1 or more links describing where the repository’s releases are distributed. This may be the VCS releases page, a package manager, or other distribution points.
-	DistributionPoints []Link `json:"distribution-points"`
-
-	// A URL to the repository’s release changelog. The URL value should include placeholders such as `{version}` if relevant.
-	Changelog *URL `json:"changelog,omitempty"`
-
-	// Describes the license details specifically for releases. This should be used when the release license differs from the repository license.
-	License *License `json:"license,omitempty"`
-
-	// List of attestations for the repository’s releases.
-	Attestations []Attestation `json:"attestations,omitempty"`
+	// Machine-readable security advisories published by the project, one entry per feed, such as CSAF provider metadata or an OSV feed. A feed may include VEX statements on whether releases are affected. `location` for CSAF feeds is the provider metadata document; for OSV feeds it should be a listing of the records, such as a Git repository or an index of record IDs.
+	Advisories []DocumentReference `json:"advisories,omitzero"`
 }
 
 // The Repository object specifies repository-related configurations, including status, policies, team members, documentation, license, releases, and security posture.
 type Repository struct {
-	// Indicates the repository’s current [Repo Status](https://repostatus.org).
+	// Indicates the repository’s current [Repo Status](https://repostatus.org): the development status of this repository's codebase. For artifacts released by this repository, use `release.lifecycle` instead.
 	Status string `json:"status"`
 
 	// The main URL for this repository.
@@ -326,10 +266,10 @@ type Repository struct {
 	AcceptsAutomatedChangeRequest bool `json:"accepts-automated-change-request"`
 
 	// Specifies whether the repository only accepts bug-fixes and not feature work.
-	BugFixesOnly bool `json:"bug-fixes-only,omitempty"`
+	BugFixesOnly bool `json:"bug-fixes-only,omitzero"`
 
 	// Indicates whether the repository universally avoids package dependencies from outside of the project.
-	NoThirdPartyPackages bool `json:"no-third-party-packages,omitempty"`
+	NoThirdPartyPackages bool `json:"no-third-party-packages,omitzero"`
 
 	// A list of 1 or more core team members for this repository, such as maintainers or approvers.
 	CoreTeam []Contact `json:"core-team"`
@@ -341,8 +281,140 @@ type Repository struct {
 	SecurityPosture SecurityPosture `json:"security"`
 
 	// Documentation links for the repository, including links to contributing guides, dependency management policies, governance documents, and review policies.
-	Documentation *RepositoryDocumentation `json:"documentation,omitempty"`
+	Documentation *RepositoryDocumentation `json:"documentation,omitzero"`
 
 	// Release describes the release process for the repository.
-	ReleaseDetails *ReleaseDetails `json:"release,omitempty"`
+	ReleaseDetails *ReleaseDetails `json:"release,omitzero"`
+}
+
+// SecurityPosture describes the security posture of the repository, including assessments, champions, and tools.
+type SecurityPosture struct {
+	// An object describing security assessments for the repository.
+	Assessments struct {
+		// Results of the contributor team's assessment of software produced by this repository.
+		Self Assessment `json:"self"`
+
+		// Results of third-party assessments of software produced by this repository.
+		ThirdPartyAssessment []Assessment `json:"third-party,omitzero"`
+	} `json:"assessments"`
+
+	// A list of core team members who advocate for continuous improvement of security practices. These individuals may take responsibility for security reviews, training, interfacing with stakeholders on security topics, or other similar activities.
+	Champions []Contact `json:"champions,omitzero"`
+
+	// A list of objects describing security-related tools used in the repository.
+	Tools []SecurityTool `json:"tools,omitzero"`
+}
+
+// ProjectDocumentation contains links to various documents related to the project, including design documents, detailed guides, code of conduct, AI contribution policy, quickstart guides, release processes, support policies, and signature verification.
+type ProjectDocumentation struct {
+	// URL to design documentation for this project.
+	Design *URL `json:"design,omitzero"`
+
+	// URL to more extensive or advanced documentation.
+	DetailedGuide *URL `json:"detailed-guide,omitzero"`
+
+	// URL to the document outlining contributor and user conduct guidelines.
+	CodeOfConduct *URL `json:"code-of-conduct,omitzero"`
+
+	// URL to the project's policy on the use of AI in contributions.
+	AIContributionPolicy *URL `json:"ai-contribution-policy,omitzero"`
+
+	// URL to a concise guide to basic functionality for new users.
+	QuickstartGuide *URL `json:"quickstart-guide,omitzero"`
+
+	// URL describing how releases are planned, prepared, and published.
+	ReleaseProcess *URL `json:"release-process,omitzero"`
+
+	// URL to documentation describing how releases are supported. See [Recommendations for publishing End-of-life dates and support timelines](https://endoflife.date/recommendations) for best practices.
+	SupportPolicy *URL `json:"support-policy,omitzero"`
+
+	// URL to documentation explaining how to verify digital signatures on assets.
+	SignatureVerification *URL `json:"signature-verification,omitzero"`
+}
+
+// SecurityToolIntegration describes how a security tool is integrated into the repository, including whether it is used in scheduled processes, continuous integration, or during the release process.
+type SecurityToolIntegration struct {
+	// Indicates whether the tool is used in a scheduled process or supports on-demand execution.
+	Adhoc bool `json:"adhoc"`
+
+	// Indicates whether the tool is used in the continuous integration process.
+	Ci bool `json:"ci"`
+
+	// Indicates whether the tool is run before or during the release process.
+	Release bool `json:"release"`
+}
+
+// SecurityToolResults describes the results of security scans, including those run on-demand, in continuous integration, and during the release process.
+type SecurityToolResults struct {
+	// Results of scheduled or on-demand security scans.
+	Adhoc *Attestation `json:"adhoc,omitzero"`
+
+	// Results of security scans run in the continuous integration process.
+	CI *Attestation `json:"ci,omitzero"`
+
+	// Results of security scans run in the build and release process. Its `location` may include the placeholder `{version}`, as described on `ReleaseDetails`.
+	Release *ReleaseAttestation `json:"release,omitzero"`
+}
+
+// SecurityTool describes a security-related tool used in the repository, including its name, type, version, rulesets, integration details, and results.
+type SecurityTool struct {
+	// The name of the tool.
+	Name string `json:"name"`
+
+	// The general category or type of the tool.
+	Type string `json:"type"`
+
+	// The version of the tool that is used.
+	Version *string `json:"version,omitzero"`
+
+	// Additional notes about the tool’s usage or configuration.
+	Comment *string `json:"comment,omitzero"`
+
+	// The set of rules or configurations applied by the tool. If customization is not enabled, the only value here should be "default".
+	Rulesets []string `json:"rulesets"`
+
+	// An object describing how the tool is integrated with the project.
+	Integration SecurityToolIntegration `json:"integration"`
+
+	// Where to find the tool's scan results, grouped by how they are run (ad hoc, CI, or release).
+	Results SecurityToolResults `json:"results"`
+}
+
+// RepositoryDocumentation contains links to various documents related to the repository, including contributing guides, dependency management policies, governance documents, and review policies.
+type RepositoryDocumentation struct {
+	// URL to a document outlining the process for contributing to the repository.
+	ContributingGuide *URL `json:"contributing-guide,omitzero"`
+
+	// URL to a document outlining the process for managing dependencies in the repository.
+	DependencyManagementPolicy *URL `json:"dependency-management-policy,omitzero"`
+
+	// URL to any governance documents regarding roles, responsibilities, processes, and decision-making.
+	Governance *URL `json:"governance,omitzero"`
+
+	// URL to a document outlining the process for reviewing changes to the repository.
+	ReviewPolicy *URL `json:"review-policy,omitzero"`
+
+	// URL with information about the repository's security, including the policy for reporting security vulnerabilities.
+	SecurityPolicy *URL `json:"security-policy,omitzero"`
+}
+
+// ReleaseDetails describes the release process for the repository, including automated pipelines, distribution points, changelogs, licenses, and attestations. The URLs in `changelog`, `license.url` and `attestations[].location`, and in `repository.security.tools[].results.release.location`, may include the placeholder `{version}`. A consumer replaces it with the version of the release it is looking for. Where the entry has a `purl`, that is the version of the component it names, exactly as it appears in the component's Package URL (PURL), such as `1.2.3` for `pkg:npm/foobar@1.2.3` or `v1.2.3` for a Go module. Where there is no `purl`, as in `changelog` and `license.url`, or the PURL version is a digest, as for `oci`, it is the release version as the project publishes it. The project chooses that form and writes the URL to fit it, such as `v{version}` where the version is `1.2.3`. A repository that releases more than one component should set `purl` on each entry that covers a single component, and should use the placeholder in `changelog` and `license.url` only when its components share one version. `{` and `}` are not valid in a URL (RFC 3986), so in these fields `{version}` is always the placeholder. No other placeholders are defined, and no other field takes one.
+type ReleaseDetails struct {
+	// Indicates if the repository uses an automated release pipeline.
+	AutomatedPipeline bool `json:"automated-pipeline"`
+
+	// A list of 1 or more links describing where the repository’s releases are distributed. This may be the VCS releases page, a package manager, or other distribution points.
+	DistributionPoints []Link `json:"distribution-points"`
+
+	// A URL to the repository’s release changelog. It may include the placeholder `{version}`.
+	Changelog *URL `json:"changelog,omitzero"`
+
+	// Describes the license details specifically for releases. This should be used when the release license differs from the repository license. Its `url` may include the placeholder `{version}`.
+	License *License `json:"license,omitzero"`
+
+	// List of attestations for the repository’s releases. Each `location` may include the placeholder `{version}`.
+	Attestations []ReleaseAttestation `json:"attestations,omitzero"`
+
+	// Machine-readable documents stating lifecycle milestones for the releases of this repository's components, such as end of support, end of security support and end of life, one entry per document. For example, a Common Lifecycle Enumeration (CLE, ECMA-428) document. Complements the prose `project.documentation.support-policy`. Set `purl` on each entry that covers a single component when the repository releases more than one component. This records the project's own published lifecycle; it is not by itself a Cyber Resilience Act support period, which is declared by a manufacturer.
+	Lifecycle []DocumentReference `json:"lifecycle,omitzero"`
 }

@@ -1,11 +1,9 @@
 module github.com/ossf/si-tooling/v2
 
-go 1.23.0
-
-toolchain go1.24.1
+go 1.24.0
 
 require (
-	github.com/goccy/go-yaml v1.17.1
+	github.com/goccy/go-yaml v1.19.2
 	github.com/google/go-github/v71 v71.0.0
 	github.com/stretchr/testify v1.10.0
 )

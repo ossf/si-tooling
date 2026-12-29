@@ -28,3 +28,5 @@ jobs:
           working-directory: v2
       - name: run tests
         run: make covcheck
+      - name: check generated types
+        run: make check-types
