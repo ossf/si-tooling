@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -173,4 +175,24 @@ func TestLoadParentUnavailable(t *testing.T) {
 	_, err = Load(contents)
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrParentUnavailable, "a 404 means the reference is broken")
+}
+
+// TestProjectFieldStaysOptional guards against a regeneration of
+// generated_types.go that loses the optional marker on the Project field.
+// The schema makes `project` conditionally required via `project!` when
+// `header.project-si-source` is absent, and `cue exp gengotypes` reads that
+// as always required, which would emit a non-pointer field without an
+// omitempty/omitzero option. Child files would then marshal a spurious
+// `project` key (see ossf/si-tooling#80 and ossf/security-insights#236).
+func TestProjectFieldStaysOptional(t *testing.T) {
+	field, ok := reflect.TypeOf(SecurityInsights{}).FieldByName("Project")
+	require.True(t, ok, "SecurityInsights.Project field not found")
+	require.Equal(t, reflect.Ptr, field.Type.Kind(),
+		"Project must be a pointer so child files can leave it unset")
+
+	tag := field.Tag.Get("json")
+	name, opts, _ := strings.Cut(tag, ",")
+	require.Equal(t, "project", name)
+	assert.True(t, strings.Contains(opts, "omitempty") || strings.Contains(opts, "omitzero"),
+		"Project json tag %q must keep an omit option so child files do not marshal a spurious project key", tag)
 }
